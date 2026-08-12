@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta
+name="viewport"
+content="width=device-width, initial-scale=1.0">
+
+<title>Independence Day Scanner</title>
+
+<script src="https://unpkg.com/html5-qrcode"
+crossorigin="anonymous"></script>
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f5f5f5;
+    color: #111;
+}
+
+header {
+    background: linear-gradient(
+        90deg,
+        #ff9933,
+        #ffffff,
+        #138808
+    );
+
+    padding: 20px;
+    text-align: center;
+}
+
+header h1 {
+    margin: 0;
+    font-size: 22px;
+}
+
+.container {
+    max-width: 550px;
+    margin: auto;
+    padding: 15px;
+}
+
+.card {
+    background: white;
+    border-radius: 18px;
+    padding: 20px;
+    margin-top: 15px;
+    box-shadow: 0 4px 15px rgba(0,0,0,.08);
+}
+
+.center {
+    text-align: center;
+}
+
+.big {
+    font-size: 28px;
+    font-weight: 800;
+    margin: 10px 0;
+}
+
+.small {
+    color: #666;
+    font-size: 13px;
+}
+
+input {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid #ccc;
+    border-radius: 12px;
+    font-size: 16px;
+    margin: 8px 0;
+}
+
+button {
+    width: 100%;
+    padding: 15px;
+    border: 0;
+    border-radius: 13px;
+    margin: 7px 0;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.primary {
+    background: #111;
+    color: white;
+}
+
+.secondary {
+    background: #eee;
+}
+
+.green {
+    background: #d9f7df;
+    color: #146c2e;
+    padding: 8px 12px;
+    border-radius: 20px;
+    display: inline-block;
+    font-weight: bold;
+}
+
+.red {
+    background: #ffe0e0;
+    color: #a00000;
+    padding: 8px 12px;
+    border-radius: 20px;
+    display: inline-block;
+    font-weight: bold;
+}
+
+.stat {
+    display: flex;
+    justify-content: space-between;
+    padding: 11px 0;
+    border-bottom: 1px solid #eee;
+}
+
+#reader {
+    width: 100%;
+    margin-top: 15px;
+}
+
+</style>
+
+</head>
+
+
+<body>
+
+<header>
+
+<h1>🇮🇳 Independence Day 2026</h1>
+
+<div>Organizer Scanner</div>
+
+</header>
+
+
+<div
+class="container"
+id="app">
+</div>
+
+
+<script>
+
+/*
+==========================================
+YOUR GOOGLE APPS SCRIPT WEB APP
+==========================================
+*/
+
+const GOOGLE_APP_URL =
+"https://script.google.com/macros/s/AKfycby3iWGB6yTQZGcyJu4YUHdnvZkI9-K381nTapVLKCKFYV3d5SnpCsYVm9q28SbI3e0zMg/exec";
+
+
+let TOKEN = "";
+
+let scanner = null;
+
+const app =
+document.getElementById("app");
+
+
+/*
+==========================================
+LOGIN
+==========================================
+*/
+
+function login() {
+
+app.innerHTML = `
+
+<div class="card">
+
+<h2>🔐 Organizer Access</h2>
+
+<p class="small">
+
+Only authorized organizers
+can use this scanner.
+
+</p>
+
+<input
+id="pin"
+type="password"
+inputmode="numeric"
+placeholder="Organizer PIN">
+
+<button
+class="primary"
+onclick="authenticate()">
+
+Unlock Scanner
+
+</button>
+
+</div>
+
+`;
+
+}
+
+
+/*
+==========================================
+AUTHENTICATE
+==========================================
+*/
+
+async function authenticate() {
+
+const pin =
+document.getElementById("pin").value;
+
+
+app.innerHTML = `
+
+<div class="card center">
+
+<h2>Checking access...</h2>
+
+</div>
+
+`;
+
+
+try {
+
+const response =
+await fetch(
+GOOGLE_APP_URL,
+{
+method: "POST",
+body: JSON.stringify({
+action: "authenticate",
+pin: pin
+})
+}
+);
+
+
+const data =
+await response.json();
+
+
+if (!data.ok) {
+
+alert("Invalid organizer PIN");
+
+login();
+
+return;
+
+}
+
+
+TOKEN =
+data.token;
+
+
+startScanner();
+
+
+}
+
+catch(error) {
+
+console.error(error);
+
+alert(
+"Could not connect to the organizer system."
+);
+
+login();
+
+}
+
+}
+
+
+/*
+==========================================
+START CAMERA
+==========================================
+*/
+
+async function startScanner() {
+
+app.innerHTML = `
+
+<div class="card">
+
+<h2>📷 Scan Member Coupon</h2>
+
+<p class="small">
+
+Point the camera at the member's QR code.
+
+</p>
+
+<div id="reader"></div>
+
+<button
+class="secondary"
+onclick="manualEntry()">
+
+Enter Coupon ID Manually
+
+</button>
+
+<button
+class="secondary"
+onclick="dashboard()">
+
+Live Dashboard
+
+</button>
+
+<button
+class="secondary"
+onclick="logout()">
+
+🔒 Lock Scanner
+
+</button>
+
+</div>
+
+`;
+
+
+try {
+
+scanner =
+new Html5Qrcode("reader");
+
+
+await scanner.start(
+
+{
+facingMode: "environment"
+},
+
+{
+fps: 10,
+qrbox: 250
+},
+
+async function(decodedText) {
+
+await scanner.stop();
+
+verifyCoupon(decodedText);
+
+},
+
+function(errorMessage) {
+
+}
+
+);
+
+}
+
+catch(error) {
+
+console.error(error);
+
+document.getElementById(
+"reader"
+).innerHTML = `
+
+<div class="card center">
+
+<div class="red">
+
+❌ CAMERA COULD NOT START
+
+</div>
+
+<p>
+
+Please check that your browser
+has camera permission.
+
+</p>
+
+<p class="small">
+
+You can also use manual entry
+below.
+
+</p>
+
+</div>
+
+`;
+
+}
+
+}
+
+
+/*
+==========================================
+VERIFY COUPON
+==========================================
+*/
+
+async function verifyCoupon(
+couponId
+) {
+
+app.innerHTML = `
+
+<div class="card center">
+
+<h2>Checking coupon...</h2>
+
+</div>
+
+`;
+
+
+try {
+
+const response =
+await fetch(
+GOOGLE_APP_URL +
+"?action=getCoupon&coupon=" +
+encodeURIComponent(couponId)
+);
+
+
+const data =
+await response.json();
+
+
+if (!data.ok) {
+
+invalidCoupon();
+
+return;
+
+}
+
+
+showCoupon(data);
+
+}
+
+catch(error) {
+
+console.error(error);
+
+alert(
+"Could not connect to database."
+);
+
+startScanner();
+
+}
+
+}
+
+
+/*
+==========================================
+SHOW COUPON
+==========================================
+*/
+
+function showCoupon(data) {
+
+if (data.remaining <= 0) {
+
+app.innerHTML = `
+
+<div class="card center">
+
+<div class="red">
+
+🔴 NO ENTRY REMAINING
+
+</div>
+
+<div class="big">
+
+${data.name}
+
+</div>
+
+<p>
+
+Flat ${data.flat}
+
+</p>
+
+<p>
+
+Total: ${data.total}
+
+<br>
+
+Entered: ${data.entered}
+
+<br>
+
+Remaining: 0
+
+</p>
+
+<button
+class="primary"
+onclick="startScanner()">
+
+Scan Another
+
+</button>
+
+</div>
+
+`;
+
+return;
+
+}
+
+
+let buttons = "";
+
+
+for (
+let i = 1;
+i <= data.remaining && i <= 5;
+i++
+) {
+
+buttons += `
+
+<button
+class="primary"
+onclick="admit(
+'${data.coupon_id}',
+${i}
+)">
+
+ADMIT ${i}
+${i === 1 ? "PERSON" : "PEOPLE"}
+
+</button>
+
+`;
+
+}
+
+
+app.innerHTML = `
+
+<div class="card center">
+
+<div class="green">
+
+🟢 COUPON VALID
+
+</div>
+
+<div class="big">
+
+${data.name}
+
+</div>
+
+<p>
+
+Flat <b>${data.flat}</b>
+
+</p>
+
+<div class="stat">
+
+<span>Total Members</span>
+
+<b>${data.total}</b>
+
+</div>
+
+<div class="stat">
+
+<span>Entered</span>
+
+<b>${data.entered}</b>
+
+</div>
+
+<div class="stat">
+
+<span>Remaining</span>
+
+<b>${data.remaining}</b>
+
+</div>
+
+<h3>
+
+How many are entering?
+
+</h3>
+
+${buttons}
+
+<button
+class="secondary"
+onclick="startScanner()">
+
+Cancel
+
+</button>
+
+</div>
+
+`;
+
+}
+
+
+/*
+==========================================
+ADMIT
+==========================================
+*/
+
+async function admit(
+couponId,
+people
+) {
+
+try {
+
+const response =
+await fetch(
+GOOGLE_APP_URL,
+{
+method: "POST",
+body: JSON.stringify({
+
+action: "admit",
+
+token: TOKEN,
+
+couponId: couponId,
+
+people: people
+
+})
+}
+);
+
+
+const data =
+await response.json();
+
+
+if (!data.ok) {
+
+alert(
+data.message ||
+"Unable to admit."
+);
+
+verifyCoupon(couponId);
+
+return;
+
+}
+
+
+const c =
+data.coupon;
+
+
+app.innerHTML = `
+
+<div class="card center">
+
+<div class="green">
+
+🟢 ACCESS GRANTED
+
+</div>
+
+<div class="big">
+
+${people}
+${people === 1 ? "Person" : "People"}
+
+</div>
+
+<p>
+
+<b>${c.name}</b>
+
+<br>
+
+Flat ${c.flat}
+
+</p>
+
+<div class="stat">
+
+<span>Total</span>
+
+<b>${c.total}</b>
+
+</div>
+
+<div class="stat">
+
+<span>Entered</span>
+
+<b>${c.entered}</b>
+
+</div>
+
+<div class="stat">
+
+<span>Remaining</span>
+
+<b>${c.remaining}</b>
+
+</div>
+
+<button
+class="primary"
+onclick="startScanner()">
+
+Scan Next
+
+</button>
+
+<button
+class="secondary"
+onclick="dashboard()">
+
+Dashboard
+
+</button>
+
+</div>
+
+`;
+
+}
+
+catch(error) {
+
+console.error(error);
+
+alert(
+"Could not connect to server."
+);
+
+}
+
+}
+
+
+/*
+==========================================
+MANUAL ENTRY
+==========================================
+*/
+
+function manualEntry() {
+
+app.innerHTML = `
+
+<div class="card">
+
+<h2>Manual Coupon Verification</h2>
+
+<input
+id="coupon"
+placeholder="IND26-A101-X7K2">
+
+<button
+class="primary"
+onclick="verifyCoupon(
+document.getElementById('coupon').value
+)">
+
+Verify Coupon
+
+</button>
+
+<button
+class="secondary"
+onclick="startScanner()">
+
+Back to Scanner
+
+</button>
+
+</div>
+
+`;
+
+}
+
+
+/*
+==========================================
+DASHBOARD
+==========================================
+*/
+
+async function dashboard() {
+
+try {
+
+const response =
+await fetch(
+GOOGLE_APP_URL +
+"?action=dashboard&token=" +
+encodeURIComponent(TOKEN)
+);
+
+
+const data =
+await response.json();
+
+
+if (!data.ok) {
+
+login();
+
+return;
+
+}
+
+
+let total = 0;
+
+let entered = 0;
+
+let rows = "";
+
+
+data.rows.forEach(
+row => {
+
+total += row.total;
+
+entered += row.entered;
+
+
+rows += `
+
+<tr>
+
+<td>${row.flat}</td>
+
+<td>${row.name}</td>
+
+<td>${row.total}</td>
+
+<td>${row.entered}</td>
+
+<td>${row.remaining}</td>
+
+</tr>
+
+`;
+
+}
+);
+
+
+app.innerHTML = `
+
+<div class="card">
+
+<h2>📊 Live Dashboard</h2>
+
+<div class="stat">
+
+<b>Total</b>
+
+<b>${total}</b>
+
+</div>
+
+<div class="stat">
+
+<b>Entered</b>
+
+<b>${entered}</b>
+
+</div>
+
+<div class="stat">
+
+<b>Remaining</b>
+
+<b>${total - entered}</b>
+
+</div>
+
+<button
+class="primary"
+onclick="startScanner()">
+
+Scanner
+
+</button>
+
+<button
+class="secondary"
+onclick="logout()">
+
+🔒 Lock
+
+</button>
+
+</div>
+
+
+<div class="card">
+
+<table
+style="width:100%;">
+
+<tr>
+
+<th>Flat</th>
+
+<th>Name</th>
+
+<th>Total</th>
+
+<th>In</th>
+
+<th>Left</th>
+
+</tr>
+
+${rows}
+
+</table>
+
+</div>
+
+`;
+
+}
+
+catch(error) {
+
+alert(
+"Could not load dashboard."
+);
+
+}
+
+}
+
+
+/*
+==========================================
+INVALID
+==========================================
+*/
+
+function invalidCoupon() {
+
+app.innerHTML = `
+
+<div class="card center">
+
+<div class="red">
+
+❌ INVALID COUPON
+
+</div>
+
+<div class="big">
+
+Coupon Not Found
+
+</div>
+
+<button
+class="primary"
+onclick="startScanner()">
+
+Scan Again
+
+</button>
+
+</div>
+
+`;
+
+}
+
+
+/*
+==========================================
+LOGOUT
+==========================================
+*/
+
+function logout() {
+
+TOKEN = "";
+
+login();
+
+}
+
+
+/*
+==========================================
+START
+==========================================
+*/
+
+login();
+
+</script>
+
+</body>
+
+</html>
